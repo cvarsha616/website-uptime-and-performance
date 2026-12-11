@@ -1,8 +1,8 @@
 
 import streamlit as st
 import pandas as pd
-import sqlite3
 import matplotlib.pyplot as plt
+from pathlib import Path
 
 # Page settings
 st.set_page_config(
@@ -13,19 +13,19 @@ st.set_page_config(
 
 # Dashboard title
 st.title("🌐 Website Uptime and Performance Monitor")
-st.write("Real-time monitoring and performance analysis of 15 public websites.")
+st.write("Monitoring and performance analysis of 15 public websites.")
+
 if st.button("🔄 Refresh Dashboard"):
     st.rerun()
 
-# Read database
-connection = sqlite3.connect("data/monitoring.db")
+# Read dataset from GitHub repository
+DATA_FILE = Path(__file__).parent / "reports" / "website_monitoring_dataset.csv"
 
-df = pd.read_sql_query(
-    "SELECT * FROM checks ORDER BY checked_at DESC",
-    connection
-)
+if not DATA_FILE.exists():
+    st.error("Dataset not found. Please upload the CSV file inside the reports folder.")
+    st.stop()
 
-connection.close()
+df = pd.read_csv(DATA_FILE)
 
 if df.empty:
     st.warning("No monitoring data available yet.")
@@ -44,13 +44,13 @@ down_checks = (df["status"] == "DOWN").sum()
 uptime = (up_checks / total_checks) * 100
 avg_response = df["response_time_ms"].mean()
 
-
-# Latest status of each website
+# Latest website status
 st.subheader("🌐 Latest Website Status")
 
+df = df.sort_values("checked_at", ascending=False)
+
 latest_status = (
-    df.sort_values("checked_at", ascending=False)
-    .groupby("website_name")
+    df.groupby("website_name")
     .first()
     .reset_index()
 )
@@ -73,6 +73,7 @@ st.dataframe(
     width="stretch"
 )
 
+# Monitoring overview
 st.subheader("Monitoring Overview")
 
 col1, col2, col3, col4 = st.columns(4)
@@ -84,7 +85,7 @@ col4.metric("UP Percentage", f"{uptime:.2f}%")
 
 st.divider()
 
-# Response time
+# Performance overview
 st.subheader("Performance Overview")
 
 col1, col2 = st.columns(2)
@@ -110,37 +111,31 @@ summary["UP_Percentage"] = (
 
 st.divider()
 
-# Overall Website Status Distribution
+# Overall status distribution
 st.subheader("📊 Overall Status Distribution")
 
 status_counts = df["status"].value_counts()
 
 fig, ax = plt.subplots(figsize=(7, 5))
-
 ax.pie(
     status_counts.values,
     labels=status_counts.index,
     autopct="%1.1f%%",
     startangle=90
 )
-
 ax.set_title("Website Monitoring Status")
 st.pyplot(fig)
 plt.close(fig)
 
-# Charts
+# Website performance charts
 st.subheader("Website Performance Charts")
 
 chart1, chart2 = st.columns(2)
 
 with chart1:
     st.write("**Average Response Time by Website**")
-
     fig, ax = plt.subplots(figsize=(9, 5))
-    ax.bar(
-        summary["website_name"],
-        summary["Average_Response_Time"]
-    )
+    ax.bar(summary["website_name"], summary["Average_Response_Time"])
     ax.set_ylabel("Response Time (ms)")
     ax.set_xlabel("Website")
     ax.tick_params(axis="x", rotation=75)
@@ -150,12 +145,8 @@ with chart1:
 
 with chart2:
     st.write("**Website UP Percentage**")
-
     fig, ax = plt.subplots(figsize=(9, 5))
-    ax.bar(
-        summary["website_name"],
-        summary["UP_Percentage"]
-    )
+    ax.bar(summary["website_name"], summary["UP_Percentage"])
     ax.set_ylabel("UP Percentage (%)")
     ax.set_xlabel("Website")
     ax.set_ylim(0, 100)
@@ -166,11 +157,11 @@ with chart2:
 
 st.divider()
 
-# Website summary table
+# Website summary
 st.subheader("Website-wise Statistics")
 st.dataframe(summary, width="stretch")
 
-# Complete monitoring records
+# Monitoring history
 st.subheader("Monitoring History")
 
 selected_website = st.selectbox(
@@ -195,7 +186,7 @@ st.download_button(
     mime="text/csv"
 )
 
-# Download website analysis report
+# Download analysis report
 analysis_csv = summary.to_csv(index=False).encode("utf-8")
 
 st.download_button(
@@ -205,4 +196,7 @@ st.download_button(
     mime="text/csv"
 )
 
-st.caption("Website Uptime Monitoring Project | Data collected using Python and SQLite")
+st.caption(
+    "Website Uptime Monitoring Project | "
+    "Data collected using Python and SQLite"
+)
